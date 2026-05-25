@@ -24,6 +24,9 @@ function App() {
   // エラーメッセージ
   const [error, setError] = useState('');
 
+  // 警告メッセージ（複数表示できるよう配列で管理）
+  const [warnings, setWarnings] = useState([]);
+
   // 表示タブ（'list' | 'charts'）
   const [activeTab, setActiveTab] = useState('list');
 
@@ -36,6 +39,7 @@ function App() {
   async function handleReceiptUpload(file) {
     setLoading(true);
     setError('');
+    setWarnings([]);
 
     try {
       const formData = new FormData();
@@ -53,7 +57,6 @@ function App() {
         return;
       }
 
-      // 新しいレシートを先頭に追加
       const newReceipt = {
         id: Date.now().toString(),
         storeName: data.storeName || '不明',
@@ -63,6 +66,34 @@ function App() {
         createdAt: new Date().toISOString(),
       };
 
+      // データ検証
+      const newWarnings = [];
+
+      // 負の金額チェック（明細・合計のいずれかが負ならを警告）
+      const negativeItems = newReceipt.items.filter((item) => item.price < 0);
+      if (negativeItems.length > 0) {
+        const names = negativeItems.map((i) => i.name).join('、');
+        newWarnings.push(`金額が負の値の商品があります：${names}`);
+      }
+      if (newReceipt.totalAmount < 0) {
+        newWarnings.push(`合計金額が負の値（${newReceipt.totalAmount.toLocaleString('ja-JP')}円）になっています。`);
+      }
+
+      // 重複チェック（同一日付＋同一合計金額のレシートが既に存在するか）
+      const isDuplicate = receipts.some(
+        (r) => r.date === newReceipt.date && r.totalAmount === newReceipt.totalAmount
+      );
+      if (isDuplicate) {
+        newWarnings.push(
+          `同じ日付（${newReceipt.date}）・合計金額（${newReceipt.totalAmount.toLocaleString('ja-JP')}円）のレシートが既に登録されています。重複の可能性があります。`
+        );
+      }
+
+      if (newWarnings.length > 0) {
+        setWarnings(newWarnings);
+      }
+
+      // 警告があっても登録は続行する
       setReceipts((prev) => [newReceipt, ...prev]);
     } catch {
       setError('通信エラーが発生しました。サーバーが起動しているか確認してください。');
@@ -99,6 +130,21 @@ function App() {
           <div className="error-banner">
             <span>⚠️ {error}</span>
             <button onClick={() => setError('')} className="error-close">✕</button>
+          </div>
+        )}
+
+        {/* 警告表示 */}
+        {warnings.length > 0 && (
+          <div className="warning-banner">
+            <div className="warning-header">
+              <span>⚠️ 登録データに注意事項があります</span>
+              <button onClick={() => setWarnings([])} className="warning-close">✕</button>
+            </div>
+            <ul className="warning-list">
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
           </div>
         )}
 
